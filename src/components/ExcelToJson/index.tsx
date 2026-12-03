@@ -2,10 +2,27 @@
 import React from "react";
 import * as xlsx from "xlsx";
 import { openFileDialog } from "./utilis";
-import { Props, ReadData } from "./typings";
+import { Props, ReadData, SheetData } from "./typings";
+
+//Converts keys like "First Name" -> "firstName" and "Age" -> "age"
+const toCamelKey = (key: string) => {
+    if (key.includes(" ")) {
+        const words = key.toLowerCase().split(" ");
+        return words[0] + words.slice(1).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+    }
+    return key.charAt(0).toLowerCase() + key.slice(1);
+};
+
+const normalizeRows = (rows: ReadData[]) => rows.map((row) => {
+    const result: Record<string, any> = {};
+    Object.entries(row).forEach(([key, value]) => {
+        result[toCamelKey(key)] = value;
+    });
+    return result;
+});
 
 
-const ExcelToJson = ({ onRead, value, children, inputProps, onChange }: Props) => {
+const ExcelToJson = ({ onRead, onReadSheets, sheet = 0, value, children, inputProps, onChange }: Props) => {
     //Ref
     const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -16,6 +33,7 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }: Props) =
     const [isDragging, setIsDragging] = React.useState<boolean>(false);
     const [error, setError] = React.useState<boolean>(false);
     const [file, setFile] = React.useState<File | null>(null);
+    const [sheetNames, setSheetNames] = React.useState<string[]>([]);
 
     const handleChange = async (file: File | undefined) => {
         if (!file) return;
@@ -23,29 +41,22 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }: Props) =
         onChange?.(file);
         const reader = new FileReader();
         reader.onload = (e) => {
-            const data = e.target?.result;
-            const workbook = xlsx.read(data, { type: 'binary' });
-            const sheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[sheetName];
-            const json = xlsx.utils.sheet_to_json<ReadData>(worksheet)
-                .map((obj) => {
-                    const modifiedObj: Record<string, any> = {};
-                    Object.entries(obj).forEach(([key, value]) => {
-                        let modifiedKey
-                        if (key.includes(" ")) {
-                            const words = key.toLowerCase().split(" ");
-                            modifiedKey = words[0];
-                            for (let i = 1; i < words.length; i++) {
-                                modifiedKey += words[i].charAt(0).toUpperCase() + words[i].slice(1);
-                            }
-                        } else {
-                            modifiedKey = key.charAt(0).toLowerCase() + key.slice(1);
-                        }
-                        modifiedObj[modifiedKey] = value;
-                    });
-                    return modifiedObj;
-                });
-            onRead(json);
+            try {
+                const workbook = xlsx.read(e.target?.result, { type: "array" });
+                const sheets: SheetData[] = workbook.SheetNames.map((name) => ({
+                    name,
+                    data: normalizeRows(xlsx.utils.sheet_to_json<ReadData>(workbook.Sheets[name]))
+                }));
+                setSheetNames(workbook.SheetNames);
+                setError(false);
+                const selected = typeof sheet === "string"
+                    ? sheets.find((item) => item.name === sheet)
+                    : sheets[sheet];
+                onRead?.(selected?.data ?? []);
+                onReadSheets?.(sheets);
+            } catch {
+                setError(true);
+            }
         };
         reader.readAsArrayBuffer(file);
     };
@@ -125,7 +136,8 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }: Props) =
                 isDragging,
                 error,
                 data: value,
-                file
+                file,
+                sheetNames
             })}
         </>
     );

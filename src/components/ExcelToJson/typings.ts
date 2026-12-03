@@ -11,10 +11,13 @@ export interface ExportInterface {
     data: Array<any> | undefined;
     file: File | null;
     error: boolean;
+    sheetNames: string[];
 }
 
 export interface Props {
-    onRead: (data: Array<any>) => void;
+    onRead?: (data: Array<any>) => void;
+    onReadSheets?: (sheets: SheetData[]) => void;
+    sheet?: string | number;
     value?: Array<any>;
     children: (props: ExportInterface) => React.ReactNode;
     inputProps?: React.HTMLProps<HTMLInputElement>;
@@ -22,3 +25,8 @@ export interface Props {
 }
 
 export type ReadData = Record<string, string | number | boolean>;
+
+export interface SheetData {
+    name: string;
+    data: Array<any>;
+}

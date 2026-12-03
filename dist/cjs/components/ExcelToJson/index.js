@@ -50,7 +50,22 @@ const jsx_runtime_1 = require("react/jsx-runtime");
 const react_1 = __importDefault(require("react"));
 const xlsx = __importStar(require("xlsx"));
 const utilis_1 = require("./utilis");
-const ExcelToJson = ({ onRead, value, children, inputProps, onChange }) => {
+//Converts keys like "First Name" -> "firstName" and "Age" -> "age"
+const toCamelKey = (key) => {
+    if (key.includes(" ")) {
+        const words = key.toLowerCase().split(" ");
+        return words[0] + words.slice(1).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+    }
+    return key.charAt(0).toLowerCase() + key.slice(1);
+};
+const normalizeRows = (rows) => rows.map((row) => {
+    const result = {};
+    Object.entries(row).forEach(([key, value]) => {
+        result[toCamelKey(key)] = value;
+    });
+    return result;
+});
+const ExcelToJson = ({ onRead, onReadSheets, sheet = 0, value, children, inputProps, onChange }) => {
     //Ref
     const inputRef = react_1.default.useRef(null);
     //Valid Accept Type
@@ -59,6 +74,7 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }) => {
     const [isDragging, setIsDragging] = react_1.default.useState(false);
     const [error, setError] = react_1.default.useState(false);
     const [file, setFile] = react_1.default.useState(null);
+    const [sheetNames, setSheetNames] = react_1.default.useState([]);
     const handleChange = (file) => __awaiter(void 0, void 0, void 0, function* () {
         if (!file)
             return;
@@ -66,31 +82,24 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }) => {
         onChange === null || onChange === void 0 ? void 0 : onChange(file);
         const reader = new FileReader();
         reader.onload = (e) => {
-            var _a;
-            const data = (_a = e.target) === null || _a === void 0 ? void 0 : _a.result;
-            const workbook = xlsx.read(data, { type: 'binary' });
-            const sheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[sheetName];
-            const json = xlsx.utils.sheet_to_json(worksheet)
-                .map((obj) => {
-                const modifiedObj = {};
-                Object.entries(obj).forEach(([key, value]) => {
-                    let modifiedKey;
-                    if (key.includes(" ")) {
-                        const words = key.toLowerCase().split(" ");
-                        modifiedKey = words[0];
-                        for (let i = 1; i < words.length; i++) {
-                            modifiedKey += words[i].charAt(0).toUpperCase() + words[i].slice(1);
-                        }
-                    }
-                    else {
-                        modifiedKey = key.charAt(0).toLowerCase() + key.slice(1);
-                    }
-                    modifiedObj[modifiedKey] = value;
-                });
-                return modifiedObj;
-            });
-            onRead(json);
+            var _a, _b;
+            try {
+                const workbook = xlsx.read((_a = e.target) === null || _a === void 0 ? void 0 : _a.result, { type: "array" });
+                const sheets = workbook.SheetNames.map((name) => ({
+                    name,
+                    data: normalizeRows(xlsx.utils.sheet_to_json(workbook.Sheets[name]))
+                }));
+                setSheetNames(workbook.SheetNames);
+                setError(false);
+                const selected = typeof sheet === "string"
+                    ? sheets.find((item) => item.name === sheet)
+                    : sheets[sheet];
+                onRead === null || onRead === void 0 ? void 0 : onRead((_b = selected === null || selected === void 0 ? void 0 : selected.data) !== null && _b !== void 0 ? _b : []);
+                onReadSheets === null || onReadSheets === void 0 ? void 0 : onReadSheets(sheets);
+            }
+            catch (_c) {
+                setError(true);
+            }
         };
         reader.readAsArrayBuffer(file);
     });
@@ -154,7 +163,8 @@ const ExcelToJson = ({ onRead, value, children, inputProps, onChange }) => {
                 isDragging,
                 error,
                 data: value,
-                file
+                file,
+                sheetNames
             })] }));
 };
 exports.default = ExcelToJson;

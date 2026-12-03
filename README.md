@@ -19,6 +19,15 @@ A React package that simplifies data exporting and clipboard management. It prov
 - Copy table data to Clipboard
 - Copy any text to clipboard
 - Excel or Sheet to JSON converter
+- Multi-sheet support (Excel export, PDF export/print and Excel to JSON)
+
+### What's new on version 4.2.0
+- Multi-sheet support for `ExportAsExcel` with the new `sheets` prop
+- Multiple tables in one document for `ExportAsPdf` and `PrintDocument` with the new `sheets` and `sheetPageBreak` props
+- `ExcelToJson` now reads every sheet of a workbook: new `onReadSheets` and `sheet` props, and `sheetNames` in the render props
+- Updated to `jspdf@4` and `jspdf-autotable@5`
+- `StylesDefs` now uses the full `jspdf-autotable` styles type (e.g. `fontStyle: "bolditalic"`, `halign: "justify"`, custom fonts, object `cellPadding`)
+- Types are now exported: `ExcelSheet`, `PdfSheet`, `SheetData`, `StylesDefs` and the component props types
 
 ### What's new on version 4.1.1
 - Update `CopyTextClipboard` for managing copy status internally
@@ -123,6 +132,58 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
 </ExcelToJson>
 ```
 
+## Multi-sheet usage
+
+```javascript
+import { ExportAsExcel, ExportAsPdf, PrintDocument, ExcelToJson } from "@siamf/react-export";
+
+//Excel file with multiple sheets
+<ExportAsExcel
+    fileName="Report"
+    sheets={[
+        { name: "Users", data: users, headers: ["Name", "Age"] },
+        { name: "Orders", data: orders, headers: ["Id", "Total"], minColumnWidth: 10 }
+    ]}
+>
+    {(props)=> (
+      <button {...props}>
+        Export as Excel
+      </button>
+    )}
+</ExportAsExcel>
+
+//PDF with multiple tables (each table starts on a new page by default)
+<ExportAsPdf
+    title="Monthly Report"
+    sheets={[
+        { title: "Users", data: users, headers: ["Name", "Age"] },
+        { title: "Orders", data: orders, headers: ["Id", "Total"], foot: ["", "1200"] }
+    ]}
+    sheetPageBreak={false} //Put tables one after another instead
+>
+    {(props)=> (
+      <button {...props}>
+        Export as PDF
+      </button>
+    )}
+</ExportAsPdf>
+
+//Read every sheet of an Excel file
+<ExcelToJson
+    onReadSheets={(sheets) => console.log(sheets)} //[{ name: "Users", data: [...] }, { name: "Orders", data: [...] }]
+    onRead={(data) => console.log(data)} //Rows of the sheet chosen by the `sheet` prop (first sheet by default)
+    sheet="Orders"
+>
+    {({ dragProps, onFileUpload, sheetNames }) => (
+        <div {...dragProps} onClick={onFileUpload}>
+            Upload Excel File {sheetNames.length > 0 && `(${sheetNames.join(", ")})`}
+        </div>
+    )}
+</ExcelToJson>
+```
+
+`PrintDocument` takes the same `sheets` and `sheetPageBreak` props as `ExportAsPdf`.
+
 # Options
 ## ExportAsExcel
 
@@ -163,6 +224,11 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
     <td> reactExportTable </td>
   </tr>
   <tr>
+    <td> sheets </td>
+    <td> ExcelSheet[] (Optional) </td>
+    <td> Use instead of <code>data</code>, <code>headers</code> and <code>name</code> to export multiple sheets </td>
+  </tr>
+  <tr>
     <td> onError </td>
     <td> (error:Error)=>void (Optional) </td>
     <td> </td>
@@ -173,6 +239,14 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
     <td>  </td>
   </tr>
 </table>
+
+`data` and `headers` are required unless `sheets` is given.
+
+### ExcelSheet
+- `name: string` // Sheet name. Invalid characters are replaced, it is cut to 31 characters and duplicates get a suffix like `Users (2)`
+- `data: Array`
+- `headers: string[]`
+- `minColumnWidth?: number` // Overrides the component's `minColumnWidth` for this sheet
 
 ## ExportAsPdf
 
@@ -243,6 +317,16 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
     <td>  </td>
   </tr>
   <tr>
+    <td> sheets </td>
+    <td> PdfSheet[] (Optional) </td>
+    <td> Use instead of <code>data</code>, <code>headers</code> and <code>foot</code> to put multiple tables in one PDF </td>
+  </tr>
+  <tr>
+    <td> sheetPageBreak </td>
+    <td> boolean (Optional) </td>
+    <td> true </td>
+  </tr>
+  <tr>
     <td> onError </td>
     <td> (error:Error)=>void (Optional) </td>
     <td> </td>
@@ -254,8 +338,18 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
   </tr>
 </table>
 
+`data` and `headers` are required unless `sheets` is given. With `sheets`, `title` is printed once at the top of the first page and `sheetPageBreak` decides whether each table starts on a new page.
+
+### PdfSheet
+- `data: Array`
+- `headers: string[]`
+- `title?: string` // Printed above this table
+- `foot?: RowInput`
+- `theme?`, `styles?`, `headerStyles?`, `footerStyles?` // Override the component's values for this table
+
 ### StylesDefs
-- `font: 'helvetica'|'times'|'courier' = 'helvetica'`
+Any `jspdf-autotable` style, for example:
+- `font: 'helvetica'|'times'|'courier'|string = 'helvetica'`
 - `fontStyle: 'normal'|'bold'|'italic'|'bolditalic' = 'normal'`
 - `overflow: 'linebreak'|'ellipsize'|'visible'|'hidden' = 'linebreak'`
 - `fillColor: Color? = null`
@@ -263,7 +357,7 @@ import { ExportAsExcel, ExportAsPdf, ExportAsCsv, CopyToClipboard, CopyTextToCli
 - `cellWidth: 'auto'|'wrap'|number = 'auto'`
 - `minCellWidth: number? = 10`
 - `minCellHeight: number = 0`
-- `halign: 'left'|'center'|'right' = 'left'`
+- `halign: 'left'|'center'|'right'|'justify' = 'left'`
 - `valign: 'top'|'middle'|'bottom' = 'top'`
 - `fontSize: number = 10`
 - `cellPadding: Padding = 10`
@@ -417,8 +511,20 @@ You find this three type theme-
   <tr>
     <td> onRead </td>
     <td> (data: Array<any>) => void </td>
-    <td> For listening converted data </td>
-    <td> Required </td>
+    <td> For listening converted data of one sheet (see <code>sheet</code>) </td>
+    <td> Optional </td>
+  </tr>
+  <tr>
+    <td> onReadSheets </td>
+    <td> (sheets: { name: string; data: Array<any> }[]) => void </td>
+    <td> For listening converted data of every sheet in the workbook </td>
+    <td> Optional </td>
+  </tr>
+  <tr>
+    <td> sheet </td>
+    <td> string | number </td>
+    <td> Sheet name or index passed to <code>onRead</code>. Default: <code>0</code> (first sheet) </td>
+    <td> Optional </td>
   </tr>
   <tr>
     <td> value </td>
@@ -482,6 +588,11 @@ You find this three type theme-
     <td> error </td>
     <td> string </td>
     <td> Validation error </td>
+  </tr>
+  <tr>
+    <td> sheetNames </td>
+    <td> string[] </td>
+    <td> Names of the sheets in the last read file </td>
   </tr>
 </table>
 

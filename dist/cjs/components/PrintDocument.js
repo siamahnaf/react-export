@@ -1,63 +1,36 @@
 "use strict";
 "use client";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const jsx_runtime_1 = require("react/jsx-runtime");
 const react_1 = __importDefault(require("react"));
-const jspdf_1 = __importDefault(require("jspdf"));
-const jspdf_autotable_1 = __importDefault(require("jspdf-autotable"));
+const pdf_1 = require("../utils/pdf");
 const PrintDocument = (props) => {
-    const { children, data, headers, title, theme = "grid", styles, headerStyles, footerStyles, foot, margin, orientation } = props;
-    if (orientation) {
-        if (orientation !== "l" && orientation !== "portrait" && orientation !== "landscape" && orientation !== "p")
-            throw new Error("Orientation can be only 'landscape', 'portrait', 'l' or 'p'.");
-    }
+    const { children, data, headers, foot, sheets, orientation } = props, options = __rest(props, ["children", "data", "headers", "foot", "sheets", "orientation"]);
+    (0, pdf_1.validateOrientation)(orientation);
     const onPrint = () => {
-        const doc = new jspdf_1.default({ orientation: orientation });
-        const body = data.map((item) => {
-            const keys = Object.keys(item);
-            const values = keys.map((key) => item[key]);
-            return values;
-        });
-        if (title) {
-            const titleWidth = doc.getTextDimensions(title).w;
-            const pageWidth = doc.internal.pageSize.getWidth();
-            const x = (pageWidth - titleWidth) / 2;
-            doc.text(title, x, 20);
-        }
-        if (foot) {
-            (0, jspdf_autotable_1.default)(doc, {
-                theme: theme,
-                head: [headers],
-                headStyles: headerStyles,
-                margin: Object.assign(Object.assign({}, margin), { top: title ? ((margin === null || margin === void 0 ? void 0 : margin.top) || 30) : margin === null || margin === void 0 ? void 0 : margin.top }),
-                styles: styles,
-                footStyles: footerStyles,
-                body: body,
-                foot: [foot]
-            });
-        }
-        else {
-            (0, jspdf_autotable_1.default)(doc, {
-                theme: theme,
-                head: [headers],
-                headStyles: headerStyles,
-                margin: Object.assign(Object.assign({}, margin), { top: title ? ((margin === null || margin === void 0 ? void 0 : margin.top) || 30) : margin === null || margin === void 0 ? void 0 : margin.top }),
-                styles: styles,
-                footStyles: footerStyles,
-                body: body
-            });
-        }
-        const pdfBlob = doc.output('blob');
+        const doc = (0, pdf_1.buildPdf)(Object.assign(Object.assign({}, options), { orientation, sheets: sheets !== null && sheets !== void 0 ? sheets : [{ data: data, headers: headers, foot }] }));
+        const pdfBlob = doc.output("blob");
         const pdfUrl = URL.createObjectURL(pdfBlob);
-        const pdfWindow = window.open(pdfUrl, '_blank');
+        const pdfWindow = window.open(pdfUrl, "_blank");
         if (!pdfWindow) {
-            alert('Please enable popups for this website');
+            alert("Please enable popups for this website");
         }
         else {
-            pdfWindow.addEventListener('load', () => {
+            pdfWindow.addEventListener("load", () => {
                 pdfWindow.print();
                 URL.revokeObjectURL(pdfUrl);
             });
